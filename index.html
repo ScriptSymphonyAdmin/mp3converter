@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WAV Trimmer</title>
+<style>
+  :root{
+    --cream:#f4efe4; --panel:#faf7f0; --ink:#3a342c; --muted:#8a8074;
+    --line:#d8cfbe; --accent:#c0612f; --accent2:#3d6fa8; --good:#5a8a4a;
+    --wave:#c0612f; --waveBg:#ece5d6; --sel:rgba(61,111,168,.16);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:'Courier New',ui-monospace,monospace;
+    background:
+      radial-gradient(circle at 20% 10%, #fbf8f1, var(--cream)),
+      var(--cream);
+    color:var(--ink); min-height:100vh;
+    display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  .card{
+    width:100%; max-width:760px; background:var(--panel);
+    border:1.5px solid var(--line); border-radius:14px;
+    box-shadow:0 12px 40px rgba(80,60,30,.13), inset 0 1px 0 #fff;
+    overflow:hidden;
+  }
+  header{
+    padding:22px 28px 16px; border-bottom:1.5px solid var(--line);
+    background:linear-gradient(#fdfbf6,#f6f1e7);
+  }
+  h1{
+    font-size:21px; letter-spacing:.06em; font-weight:700;
+    display:flex; align-items:center; gap:10px;
+  }
+  h1 .dot{width:13px;height:13px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(192,97,47,.18)}
+  .sub{margin-top:5px; font-size:11.5px; color:var(--muted); letter-spacing:.02em}
+  .body{padding:24px 28px 28px}
+
+  .drop{
+    border:2px dashed var(--line); border-radius:12px; padding:34px 20px;
+    text-align:center; cursor:pointer; transition:.18s; background:#fcfaf4;
+  }
+  .drop:hover,.drop.over{border-color:var(--accent); background:#fbf3ea}
+  .drop .big{font-size:14px; letter-spacing:.03em}
+  .drop .small{font-size:11px; color:var(--muted); margin-top:7px}
+
+  .editor{display:none}
+  .fname{
+    font-size:12.5px; margin-bottom:3px; font-weight:700;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .finfo{font-size:10.5px; color:var(--muted); margin-bottom:14px}
+
+  .wavewrap{
+    position:relative; background:var(--waveBg); border:1.5px solid var(--line);
+    border-radius:9px; overflow:hidden; user-select:none; touch-action:none;
+  }
+  canvas{display:block; width:100%; height:150px}
+  .handle{
+    position:absolute; top:0; bottom:0; width:14px; cursor:ew-resize; z-index:3;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .handle::before{content:''; position:absolute; top:0; bottom:0; width:2.5px; background:var(--accent2)}
+  .handle .grip{
+    width:14px; height:34px; background:var(--accent2); border-radius:4px;
+    display:flex; align-items:center; justify-content:center; z-index:4;
+    box-shadow:0 2px 5px rgba(0,0,0,.22);
+  }
+  .handle .grip::after{content:''; width:3px; height:14px; border-left:2px solid rgba(255,255,255,.65); border-right:2px solid rgba(255,255,255,.65)}
+  #hStart{margin-left:-7px}
+  #hEnd{margin-left:-7px}
+  .mask{position:absolute; top:0; bottom:0; background:rgba(58,52,44,.34); z-index:2; pointer-events:none}
+  .playhead{position:absolute; top:0; bottom:0; width:2px; background:var(--good); z-index:5; pointer-events:none; display:none}
+
+  .times{display:flex; justify-content:space-between; margin-top:9px; font-size:11px; color:var(--muted)}
+  .times b{color:var(--accent2); font-weight:700}
+
+  .controls{display:flex; gap:10px; margin-top:18px; flex-wrap:wrap}
+  button{
+    font-family:inherit; font-size:12px; letter-spacing:.03em; font-weight:700;
+    border:1.5px solid var(--line); background:#fdfbf6; color:var(--ink);
+    padding:10px 16px; border-radius:8px; cursor:pointer; transition:.15s;
+  }
+  button:hover{background:#f3ece0; border-color:var(--muted)}
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent)}
+  button.primary:hover{background:#a8521f}
+  button.play{background:var(--accent2); color:#fff; border-color:var(--accent2)}
+  button.play:hover{background:#2f5990}
+  button:disabled{opacity:.45; cursor:not-allowed}
+  .spacer{flex:1}
+
+  .nudge{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted)}
+  .nudge button{padding:6px 9px; font-size:11px}
+
+  .zoombar{display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap}
+  .zoombar button{padding:7px 11px; font-size:11px}
+  .zoomlbl{font-size:11px; color:var(--accent2); font-weight:700; margin-left:auto}
+  .scrollbar{position:relative; height:14px; margin-top:8px; background:var(--waveBg); border:1.5px solid var(--line); border-radius:7px; overflow:hidden; cursor:pointer; display:none}
+  .scrollbar .thumb{position:absolute; top:0; bottom:0; background:rgba(61,111,168,.4); border-radius:7px; min-width:18px}
+
+  .status{margin-top:16px; font-size:11px; color:var(--muted); min-height:15px; letter-spacing:.02em}
+  .status.ok{color:var(--good); font-weight:700}
+  .status.err{color:var(--accent); font-weight:700}
+
+  footer{padding:14px 28px; border-top:1.5px solid var(--line); font-size:10px; color:var(--muted); background:#f6f1e7}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="card">
+  <header>
+    <h1><span class="dot"></span>WAV Trimmer</h1>
+    <div class="sub">Drop in an MP3 (or any audio), trim the start and end, export a clean WAV.</div>
+  </header>
+
+  <div class="body">
+    <!-- Upload -->
+    <div id="drop" class="drop">
+      <div class="big">Drop an audio file here</div>
+      <div class="small">MP3, WAV, M4A, OGG, FLAC &mdash; or click to browse</div>
+      <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" class="hidden">
+    </div>
+
+    <!-- Editor -->
+    <div id="editor" class="editor">
+      <div class="fname" id="fname">&nbsp;</div>
+      <div class="finfo" id="finfo">&nbsp;</div>
+
+      <div class="zoombar">
+        <button id="btnZoomIn" title="Zoom in around your selection">&#128269;+ Zoom In</button>
+        <button id="btnZoomOut" title="Zoom out">&#128269;&minus; Zoom Out</button>
+        <button id="btnZoomSel" title="Fit the view to your current selection">Fit Selection</button>
+        <button id="btnZoomFull" title="Show the whole file">Show All</button>
+        <span class="zoomlbl" id="zoomlbl">1&times;</span>
+      </div>
+
+      <div class="wavewrap" id="wavewrap">
+        <canvas id="wave"></canvas>
+        <div class="mask" id="maskL"></div>
+        <div class="mask" id="maskR"></div>
+        <div class="playhead" id="playhead"></div>
+        <div class="handle" id="hStart"><div class="grip"></div></div>
+        <div class="handle" id="hEnd"><div class="grip"></div></div>
+      </div>
+
+      <div class="scrollbar" id="scrollbar"><div class="thumb" id="scrollthumb"></div></div>
+
+      <div class="times">
+        <span>Start: <b id="tStart">0:00.00</b></span>
+        <span>Selected: <b id="tSel">0:00.00</b></span>
+        <span>End: <b id="tEnd">0:00.00</b></span>
+      </div>
+
+      <div class="controls">
+        <button class="play" id="btnPlay">&#9654; Play Selection</button>
+        <button id="btnFull">Play Full</button>
+        <button id="btnReset">Reset Trim</button>
+        <span class="spacer"></span>
+        <button class="primary" id="btnExport">&#8681; Export WAV</button>
+      </div>
+
+      <div class="controls" style="margin-top:10px">
+        <span class="nudge">Start
+          <button data-edge="start" data-dir="-1">&#9664;</button>
+          <button data-edge="start" data-dir="1">&#9654;</button>
+        </span>
+        <span class="nudge">End
+          <button data-edge="end" data-dir="-1">&#9664;</button>
+          <button data-edge="end" data-dir="1">&#9654;</button>
+        </span>
+        <span class="spacer"></span>
+        <button id="btnNew">Load Different File</button>
+      </div>
+
+      <div class="status" id="status">&nbsp;</div>
+    </div>
+  </div>
+
+  <footer>Runs entirely in your browser. Nothing is uploaded anywhere. Exports 16-bit WAV.</footer>
+</div>
+
+<script>
+var ac=null, buffer=null, fileName='audio';
+var selStart=0, selEnd=1; // selection as fractions 0..1 of the WHOLE file
+var viewStart=0, viewEnd=1; // visible window as fractions 0..1 of the WHOLE file
+var previewSrc=null, playRAF=null, playStartCtx=0, playFromFrac=0, playToFrac=1;
+
+// Map an absolute file-fraction (0..1 of whole file) to an x pixel in the current view
+function absToX(absFrac, W){ return ((absFrac-viewStart)/(viewEnd-viewStart))*W; }
+// Map an x pixel in the current view back to an absolute file-fraction
+function xToAbs(x, W){ return viewStart + (x/W)*(viewEnd-viewStart); }
+
+function $(id){return document.getElementById(id);}
+function getAC(){ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended')ac.resume(); return ac; }
+function fmt(sec){
+  if(!isFinite(sec))sec=0;
+  var m=Math.floor(sec/60), s=Math.floor(sec%60), ms=Math.floor((sec*1000)%1000);
+  return m+':'+String(s).padStart(2,'0')+'.'+String(ms).padStart(3,'0');
+}
+function setStatus(msg,cls){ var el=$('status'); el.textContent=msg||'\u00a0'; el.className='status'+(cls?(' '+cls):''); }
+
+// ---------- File loading ----------
+var drop=$('drop'), fileInput=$('file');
+drop.onclick=function(){ fileInput.click(); };
+fileInput.onchange=function(e){ if(e.target.files[0]) loadFile(e.target.files[0]); };
+drop.addEventListener('dragover',function(e){ e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave',function(){ drop.classList.remove('over'); });
+drop.addEventListener('drop',function(e){
+  e.preventDefault(); drop.classList.remove('over');
+  if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+
+function loadFile(file){
+  fileName=file.name.replace(/\.[^.]+$/,'');
+  setStatus('Decoding "'+file.name+'"\u2026');
+  var reader=new FileReader();
+  reader.onload=function(ev){
+    getAC().decodeAudioData(ev.target.result.slice(0), function(buf){
+      buffer=buf; selStart=0; selEnd=1; viewStart=0; viewEnd=1;
+      $('drop').style.display='none';
+      $('editor').style.display='block';
+      $('fname').textContent=file.name;
+      $('finfo').textContent=buf.numberOfChannels+' ch \u00b7 '+buf.sampleRate+' Hz \u00b7 '+fmt(buf.duration)+' total';
+      drawWave();
+      layoutHandles();
+      updateTimes();
+      setStatus('Loaded. Drag the blue handles to trim, then export.','ok');
+    }, function(){
+      setStatus('Could not decode that file. Try a standard MP3 or WAV.','err');
+    });
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ---------- Waveform drawing ----------
+function drawWave(){
+  var cv=$('wave'), wrap=$('wavewrap');
+  var W=wrap.clientWidth, H=150, dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr; cv.height=H*dpr; cv.style.height=H+'px';
+  var ctx=cv.getContext('2d'); ctx.scale(dpr,dpr);
+  ctx.clearRect(0,0,W,H);
+  // center line
+  ctx.strokeStyle='rgba(58,52,44,.12)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,H/2); ctx.lineTo(W,H/2); ctx.stroke();
+  if(!buffer) return;
+  var data=buffer.getChannelData(0);
+  var total=data.length;
+  // Only render the visible window [viewStart, viewEnd]
+  var startSample=Math.floor(viewStart*total);
+  var endSample=Math.ceil(viewEnd*total);
+  var visibleLen=Math.max(1,endSample-startSample);
+  var samplesPerPx=visibleLen/W;
+  var amp=H/2*0.92;
+  ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--wave').trim()||'#c0612f';
+  for(var x=0;x<W;x++){
+    var s0=startSample+Math.floor(x*samplesPerPx);
+    var s1=startSample+Math.floor((x+1)*samplesPerPx);
+    if(s1<=s0)s1=s0+1;
+    var min=1,max=-1;
+    for(var j=s0;j<s1;j++){
+      var d=data[j]||0;
+      if(d<min)min=d; if(d>max)max=d;
+    }
+    if(min>max){min=0;max=0;}
+    var h=Math.max(1,(max-min)*amp);
+    ctx.fillRect(x, (H/2)-(max*amp), 1, h);
+  }
+  // When zoomed in, show faint grid lines every ~50px for visual reference
+  if(viewEnd-viewStart < 0.999){
+    ctx.strokeStyle='rgba(58,52,44,.07)';
+    for(var gx=0;gx<W;gx+=Math.max(40,W/12)){
+      ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H); ctx.stroke();
+    }
+  }
+}
+
+// ---------- Handles / selection ----------
+function layoutHandles(){
+  var wrap=$('wavewrap'), W=wrap.clientWidth;
+  // Position handles by mapping absolute selection fractions through the view window
+  var xS=absToX(selStart,W), xE=absToX(selEnd,W);
+  var hS=$('hStart'), hE=$('hEnd');
+  // Show/hide handles depending on whether they're within the visible window
+  if(selStart>=viewStart && selStart<=viewEnd){ hS.style.display='flex'; hS.style.left=xS+'px'; }
+  else hS.style.display='none';
+  if(selEnd>=viewStart && selEnd<=viewEnd){ hE.style.display='flex'; hE.style.left=xE+'px'; }
+  else hE.style.display='none';
+  // Masks dim the area OUTSIDE the selection, clipped to the visible window
+  var maskLw=Math.max(0,Math.min(W,xS));
+  var maskRx=Math.max(0,Math.min(W,xE));
+  $('maskL').style.left='0px'; $('maskL').style.width=maskLw+'px';
+  $('maskR').style.left=maskRx+'px'; $('maskR').style.width=Math.max(0,W-maskRx)+'px';
+  updateZoomUI();
+}
+function updateZoomUI(){
+  var span=viewEnd-viewStart;
+  var zoom=(span>0)?(1/span):1;
+  $('zoomlbl').textContent=(zoom<10?zoom.toFixed(1):Math.round(zoom))+'\u00d7';
+  // Scrollbar shows when zoomed in
+  var sb=$('scrollbar'), th=$('scrollthumb');
+  if(span<0.999){
+    sb.style.display='block';
+    th.style.left=(viewStart*100)+'%';
+    th.style.width=(span*100)+'%';
+  } else {
+    sb.style.display='none';
+  }
+}
+function updateTimes(){
+  if(!buffer)return;
+  var d=buffer.duration;
+  $('tStart').textContent=fmt(selStart*d);
+  $('tEnd').textContent=fmt(selEnd*d);
+  $('tSel').textContent=fmt((selEnd-selStart)*d);
+}
+
+var dragging=null;
+function startDrag(which){ return function(e){ e.preventDefault(); dragging=which; }; }
+$('hStart').addEventListener('pointerdown',startDrag('start'));
+$('hEnd').addEventListener('pointerdown',startDrag('end'));
+window.addEventListener('pointermove',function(e){
+  if(!dragging||!buffer)return;
+  var wrap=$('wavewrap'), rect=wrap.getBoundingClientRect();
+  var x=e.clientX-rect.left;
+  var frac=xToAbs(x, rect.width); // map pixel -> absolute file fraction
+  frac=Math.max(0,Math.min(1,frac));
+  if(dragging==='start') selStart=Math.min(frac, selEnd-0.0005);
+  else selEnd=Math.max(frac, selStart+0.0005);
+  selStart=Math.max(0,selStart); selEnd=Math.min(1,selEnd);
+  layoutHandles(); updateTimes();
+});
+window.addEventListener('pointerup',function(){ dragging=null; });
+
+window.addEventListener('resize',function(){ if(buffer){ drawWave(); layoutHandles(); } });
+window.addEventListener('keydown',function(e){
+  if(!buffer)return;
+  if(e.key==='+'||e.key==='='){ zoomBy(0.6,(selStart+selEnd)/2); }
+  else if(e.key==='-'||e.key==='_'){ zoomBy(1.6); }
+  else if(e.key===' '){ e.preventDefault(); if(previewSrc)stopPreview(); else play(selStart,selEnd); }
+});
+
+// Nudge buttons - step adapts to zoom (finer when zoomed in)
+Array.prototype.forEach.call(document.querySelectorAll('[data-edge]'),function(b){
+  b.onclick=function(){
+    if(!buffer)return;
+    var d=buffer.duration;
+    // Step = 1/500th of the visible window, so zooming in = finer nudges
+    var stepSec=Math.max(0.001,(viewEnd-viewStart)*d/500);
+    var delta=(stepSec/d)*parseInt(b.dataset.dir);
+    if(b.dataset.edge==='start') selStart=Math.max(0,Math.min(selEnd-0.0005, selStart+delta));
+    else selEnd=Math.min(1,Math.max(selStart+0.0005, selEnd+delta));
+    layoutHandles(); updateTimes();
+  };
+});
+
+// ---------- Zoom & pan ----------
+function clampView(){
+  var span=viewEnd-viewStart;
+  if(span<0.0005){ span=0.0005; viewEnd=viewStart+span; }
+  if(viewStart<0){ viewEnd-=viewStart; viewStart=0; }
+  if(viewEnd>1){ viewStart-=(viewEnd-1); viewEnd=1; }
+  if(viewStart<0)viewStart=0;
+  redrawAll();
+}
+function redrawAll(){ drawWave(); layoutHandles(); updateTimes(); }
+function zoomBy(factor, centerFrac){
+  var span=viewEnd-viewStart;
+  var center=(centerFrac!=null)?centerFrac:(viewStart+span/2);
+  var newSpan=Math.max(0.0005,Math.min(1,span*factor));
+  viewStart=center-newSpan*((center-viewStart)/span);
+  viewEnd=viewStart+newSpan;
+  clampView();
+}
+$('btnZoomIn').onclick=function(){
+  if(!buffer)return;
+  // zoom in centered on the selection midpoint
+  var mid=(selStart+selEnd)/2;
+  zoomBy(0.5, mid);
+  setStatus('Zoomed in. Drag the handles for a precise cut, or use the bar below to pan.');
+};
+$('btnZoomOut').onclick=function(){ if(!buffer)return; zoomBy(2); setStatus('Zoomed out.'); };
+$('btnZoomSel').onclick=function(){
+  if(!buffer)return;
+  // Fit view to selection with a little padding
+  var pad=(selEnd-selStart)*0.15;
+  viewStart=Math.max(0,selStart-pad);
+  viewEnd=Math.min(1,selEnd+pad);
+  if(viewEnd-viewStart<0.0005)viewEnd=viewStart+0.0005;
+  clampView();
+  setStatus('View fit to your selection.');
+};
+$('btnZoomFull').onclick=function(){ if(!buffer)return; viewStart=0; viewEnd=1; redrawAll(); setStatus('Showing whole file.'); };
+
+// Scrollbar panning
+var sbDrag=false, sbGrabOff=0;
+$('scrollbar').addEventListener('pointerdown',function(e){
+  var rect=this.getBoundingClientRect();
+  var thumb=$('scrollthumb'), trect=thumb.getBoundingClientRect();
+  // if clicked on thumb, grab it; else jump
+  if(e.clientX>=trect.left && e.clientX<=trect.right){ sbGrabOff=e.clientX-trect.left; }
+  else { var span=viewEnd-viewStart; var f=(e.clientX-rect.left)/rect.width - span/2; viewStart=Math.max(0,Math.min(1-span,f)); viewEnd=viewStart+span; redrawAll(); sbGrabOff=trect.width/2; }
+  sbDrag=true; e.preventDefault();
+});
+window.addEventListener('pointermove',function(e){
+  if(!sbDrag||!buffer)return;
+  var rect=$('scrollbar').getBoundingClientRect();
+  var span=viewEnd-viewStart;
+  var thumbW=span*rect.width;
+  var left=e.clientX-rect.left-sbGrabOff;
+  var f=left/rect.width;
+  viewStart=Math.max(0,Math.min(1-span,f));
+  viewEnd=viewStart+span;
+  redrawAll();
+});
+window.addEventListener('pointerup',function(){ sbDrag=false; });
+
+// Mouse wheel to zoom on the waveform (centered on cursor)
+$('wavewrap').addEventListener('wheel',function(e){
+  if(!buffer)return;
+  e.preventDefault();
+  var rect=this.getBoundingClientRect();
+  var cursorFrac=xToAbs(e.clientX-rect.left, rect.width);
+  zoomBy(e.deltaY>0?1.2:0.8, cursorFrac);
+},{passive:false});
+
+// ---------- Playback ----------
+function stopPreview(){
+  if(previewSrc){ try{previewSrc.stop();}catch(e){} previewSrc=null; }
+  if(playRAF){ cancelAnimationFrame(playRAF); playRAF=null; }
+  $('playhead').style.display='none';
+}
+function play(fromFrac,toFrac){
+  if(!buffer)return;
+  stopPreview();
+  var a=getAC();
+  var src=a.createBufferSource(); src.buffer=buffer;
+  var offset=fromFrac*buffer.duration;
+  var dur=(toFrac-fromFrac)*buffer.duration;
+  src.connect(a.destination);
+  src.start(0, offset, dur);
+  previewSrc=src; playStartCtx=a.currentTime; playFromFrac=fromFrac; playToFrac=toFrac;
+  var ph=$('playhead'); ph.style.display='block';
+  src.onended=function(){ stopPreview(); };
+  (function tickPlayhead(){
+    if(!previewSrc)return;
+    var elapsed=getAC().currentTime-playStartCtx;
+    var frac=playFromFrac+(elapsed/buffer.duration);
+    if(frac>=playToFrac){ stopPreview(); return; }
+    var W=$('wavewrap').clientWidth;
+    // Only show the playhead when it's within the visible window
+    if(frac>=viewStart && frac<=viewEnd){
+      ph.style.display='block';
+      ph.style.left=absToX(frac,W)+'px';
+    } else {
+      ph.style.display='none';
+    }
+    playRAF=requestAnimationFrame(tickPlayhead);
+  })();
+}
+$('btnPlay').onclick=function(){ play(selStart,selEnd); setStatus('Playing selection\u2026'); };
+$('btnFull').onclick=function(){ play(0,1); setStatus('Playing full file\u2026'); };
+$('btnReset').onclick=function(){ selStart=0; selEnd=1; layoutHandles(); updateTimes(); setStatus('Trim reset to full length.'); };
+$('btnNew').onclick=function(){
+  stopPreview(); buffer=null;
+  $('editor').style.display='none'; $('drop').style.display='block';
+  fileInput.value=''; setStatus('');
+};
+
+// ---------- WAV export ----------
+function sliceBuffer(){
+  var sr=buffer.sampleRate, ch=buffer.numberOfChannels;
+  var startSample=Math.floor(selStart*buffer.length);
+  var endSample=Math.floor(selEnd*buffer.length);
+  var len=Math.max(1,endSample-startSample);
+  var out=getAC().createBuffer(ch,len,sr);
+  for(var c=0;c<ch;c++){
+    var src=buffer.getChannelData(c), dst=out.getChannelData(c);
+    for(var i=0;i<len;i++) dst[i]=src[startSample+i]||0;
+  }
+  return out;
+}
+function encodeWAV(buf){
+  var ch=buf.numberOfChannels, sr=buf.sampleRate, len=buf.length;
+  var bytesPerSample=2, blockAlign=ch*bytesPerSample;
+  var dataSize=len*blockAlign;
+  var ab=new ArrayBuffer(44+dataSize), view=new DataView(ab);
+  function wstr(off,s){ for(var i=0;i<s.length;i++) view.setUint8(off+i,s.charCodeAt(i)); }
+  wstr(0,'RIFF'); view.setUint32(4,36+dataSize,true); wstr(8,'WAVE');
+  wstr(12,'fmt '); view.setUint32(16,16,true); view.setUint16(20,1,true);
+  view.setUint16(22,ch,true); view.setUint32(24,sr,true);
+  view.setUint32(28,sr*blockAlign,true); view.setUint16(32,blockAlign,true);
+  view.setUint16(34,8*bytesPerSample,true);
+  wstr(36,'data'); view.setUint32(40,dataSize,true);
+  // interleave + 16-bit
+  var off=44;
+  var chans=[]; for(var c=0;c<ch;c++) chans.push(buf.getChannelData(c));
+  for(var i=0;i<len;i++){
+    for(var c=0;c<ch;c++){
+      var s=Math.max(-1,Math.min(1,chans[c][i]));
+      view.setInt16(off, s<0 ? s*0x8000 : s*0x7FFF, true);
+      off+=2;
+    }
+  }
+  return new Blob([view],{type:'audio/wav'});
+}
+$('btnExport').onclick=function(){
+  if(!buffer){ setStatus('Load a file first.','err'); return; }
+  setStatus('Encoding WAV\u2026');
+  try{
+    var sliced=sliceBuffer();
+    var blob=encodeWAV(sliced);
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    var suffix=(selStart>0||selEnd<1)?'_trim':'';
+    a.href=url; a.download=fileName+suffix+'.wav';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},1500);
+    setStatus('Exported '+fmt(sliced.duration)+' as "'+a.download+'". Check your downloads.','ok');
+  }catch(err){
+    setStatus('Export failed: '+err.message,'err');
+  }
+};
+</script>
+</body>
+</html>
